@@ -14,10 +14,22 @@ scored with the weighted F1. The final submission is a weighted ensemble of six 
 networks, fine-tuned from ImageNet weights and organized into two components, and reaches a
 weighted F1 of **0.8716** on the public leaderboard.
 
-![Backbone selection](assets/model_selection.png)
+<br>
 
-*Backbone selection: validation F1 of three families (left), of the four ConvNeXt sizes with
-their training time (centre), and F1 gained per 10 extra minutes of training (right).*
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/model_selection_dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/model_selection_light.png">
+    <img src="assets/model_selection_light.png" alt="Backbone selection" width="95%">
+  </picture>
+</p>
+
+<p align="center">
+  <em>Backbone selection: validation F1 of three families (left), of the four ConvNeXt sizes<br>
+  with their training time (centre), and F1 gained per 10 extra minutes of training (right).</em>
+</p>
+
+<br>
 
 ## My contribution
 
