@@ -1,12 +1,29 @@
 # Galaxy Morphology Classification with ConvNeXt Ensembles
 
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
+![timm](https://img.shields.io/badge/timm-ConvNeXt-FFD21E)
+![Kaggle](https://img.shields.io/badge/Kaggle-public%20LB%200.8716-20BEFF?logo=kaggle&logoColor=white)
+
 Solution developed by a team of four students for the image classification challenge of the
 *Artificial Neural Networks and Deep Learning* course (Politecnico di Milano, A.Y. 2026/27),
 run as a private Kaggle competition.
 
 The task is to classify 256 × 256 RGB telescope images of galaxies into 10 morphology classes,
-scored with the weighted F1. The final submission, an ensemble of two ConvNeXt-Large models
-fine-tuned from ImageNet weights, reaches **0.8716** on the public leaderboard.
+scored with the weighted F1. The final submission is a weighted ensemble of six ConvNeXt-Large
+networks, fine-tuned from ImageNet weights and organized into two components, and reaches a
+weighted F1 of **0.8716** on the public leaderboard.
+
+![Backbone selection](assets/model_selection.png)
+
+*Backbone selection: validation F1 of three families (left), of the four ConvNeXt sizes with
+their training time (centre), and F1 gained per 10 extra minutes of training (right).*
+
+## My contribution
+
+I developed and evaluated the final ConvNeXt-Large ensemble (E05), from the choice of the
+backbone size to the training recipe and the weights of the blend, tested the test-time
+augmentation strategies and carried out the error analysis.
 
 ## Results
 
@@ -33,6 +50,7 @@ The full description of the experiments, with figures, is in the [report](Galaxy
 
 ```
 Galaxy_Morphology_Classification_Report.pdf   report (4 pages)
+assets/                                       figures used in this README
 notebooks/
   E05_ConvNeXt-Large_Ensemble.ipynb          final model: training, ensemble, figures
 report_source/                                LaTeX source and figures of the report
