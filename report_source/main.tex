@@ -1,0 +1,248 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{an2dl}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage[all]{hypcap}
+
+% Header without team data (public version)
+\makeatletter
+\renewcommand{\maketitle}{%
+    \noindent
+    \begin{minipage}[c]{2.4cm}
+        \includegraphics[height=2.4cm]{polimi.png}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[c]{\dimexpr\linewidth-5.6cm\relax}
+        \centering
+        {\scshape Artificial Neural Networks and Deep Learning}\\[1mm]
+        {\small\scshape Challenge Report \textperiodcentered\ Academic Year 2026--2027}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[c]{2.4cm}
+        \raggedleft
+        \includegraphics[height=2.2cm]{airlab.jpeg}
+    \end{minipage}
+    \par\vspace{6mm}
+}
+\makeatother
+
+\begin{document}
+
+\maketitle
+
+\section*{Abstract}
+This report describes the solution developed by a team of four students for the AN2DL 2026/27 Kaggle challenge: classifying telescope images of galaxies into 10 morphology classes, scored with the weighted F1. Our final submission, an ensemble of two ConvNeXt-Large models fine-tuned from ImageNet weights, reaches 0.8716 on the public leaderboard.
+
+% =========================================================
+\section{Dataset Description}
+\label{sec:dataset}
+% =========================================================
+
+The task involves classifying $256 \times 256$ RGB telescope images into 10 galaxy morphology classes. The training set has 4,328 images, including 332 corrupted outliers; the test set
+contains 14,736 unlabeled images. Classes are imbalanced, up to 12.6:1 (\autoref{fig:class_distribution}), so our splits are stratified. Galaxies have arbitrary orientations, so rotations and flips preserve their class~\cite{dieleman2015rotation}. 26\% of the training images feature a background with high brightness, against 2.6\% of 1,500 sampled test images (\autoref{fig:brightness}).
+
+\begin{figure}[ht]
+\vspace{-2pt}
+    \centering
+    \captionsetup{position=top, skip=0pt}
+    \begin{minipage}[b]{0.62\textwidth}
+        \centering
+        \caption{Training set class distribution}
+        \label{fig:class_distribution}
+    \end{minipage}%
+    \hspace{0.02\textwidth}%
+    \begin{minipage}[b]{0.36\textwidth}
+        \centering
+        \caption{Mean brightness}
+        \label{fig:brightness}
+    \end{minipage}
+    \vspace{-1.5em}
+
+    \begin{minipage}[t]{0.62\textwidth}
+        \vspace{0pt}
+        \centering
+        \includegraphics[width=\linewidth]{class_distribution_large.pdf}
+    \end{minipage}%
+    \hspace{0.02\textwidth}%
+    \begin{minipage}[t]{0.36\textwidth}
+        \vspace{0pt}
+        \centering
+        \includegraphics[width=\linewidth]{brightness_large.pdf}
+    \end{minipage}
+    \vspace{-16pt}
+\end{figure}
+
+% =========================================================
+\section{Pre-processing}
+\label{sec:preprocessing}
+% =========================================================
+
+We identified the 332 outliers by visual inspection. Their labels are spread almost uniformly across the 10 classes (24 to 40 per class), so they carry no information about the
+morphology. We removed them, keeping the remaining 3,996 images with their
+original labels, in a new \texttt{train\_clean.csv} file. 
+Across our experiments we tried input resolutions of $224\times 224$, $256 \times 256$ and $384 \times 384$; for the final model we kept the native $256 \times 256$, to preserve
+the thin spiral arms that separate classes 6 and 7, since $224$ discards 23\%
+of the pixels and $384$ costs about $2.25\times$ the compute.
+Our models start from ImageNet-pretrained weights, so all images are normalized
+with the ImageNet mean and standard deviation, putting inputs on the same scale
+the pretrained filters were trained on.
+
+% =========================================================
+\section{Experiments Log}
+\label{sec:log}
+% =========================================================
+
+All experiments fine-tune an ImageNet-pretrained backbone with a new 10-class head, with brightness augmentation skewed towards darker images (see \autoref{fig:brightness}), and share the protocol below.
+
+{\small
+\noindent\begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    \textbf{Item} & \textbf{Setting} \\
+    \midrule
+    Data split     & 5-fold StratifiedKFold on the 3,996 cleaned images \\
+    Metric         & Weighted F1, higher is better\\
+    Repetitions    & One run per configuration \\
+    Training defaults & AdamW, cosine annealing, checkpoint with best validation F1; rotation/flip augmentation \\
+    Compute        & GPU T4 x2 on Kaggle; 6.5h for final model\\
+    \bottomrule
+\end{tabularx}}
+
+% ---------------------------------------------------------
+\subsection{E01: Baseline - ConvNeXt-Base}
+\label{exp:e01}
+% ---------------------------------------------------------
+
+We start from a ConvNeXt-Base backbone~\cite{liu2022convnet}, pre-trained on ImageNet-22k, at $256 \times 256$ to establish a strong reference baseline. We add standard regularization: an exponential moving average of the weights (EMA), Mixup and CutMix~\cite{yun2019cutmix} (25\% each) and label smoothing ($\epsilon = 0.04$); at inference, Test-Time Augmentation (TTA) averages the 8 rotations and flips of the image. This configuration achieves a 0.853 $\pm$ 0.012 offline weighted F1-score and 0.8617 on Public LB.
+
+% ---------------------------------------------------------
+\subsection{E02: EfficientNetV2-S with Per-Image Contrast Normalization}
+\label{exp:e02}
+% ---------------------------------------------------------
+We tested grayscale inputs with a per-image normalization common in
+astronomy (median background subtraction, 99.5th-percentile scaling and a
+$\gamma=0.62$ power curve) on a lighter architecture, \textbf{EfficientNetV2-S}~\cite{tan2021efficientnetv2} at $224 \times 224$, with a class-balanced cross-entropy. It trains in 59 minutes on a single T4, but the validation weighted F1 drops to $0.802 \pm 0.010$. Architecture and resolution changed too, but losing color is a likely cause, so later experiments keep RGB inputs.\medskip
+
+\begin{results}
+    E01: ConvNeXt-Base (Baseline) & 0.853 $\pm$ 0.012 & 0.8617 \\
+    E02: EfficientNetV2-S (224$\times$224, grayscale, per-image norm) & 0.802 $\pm$ 0.010 & 0.8242 \\
+\end{results}
+
+% ---------------------------------------------------------
+\subsection{E03: Multi-Architecture Ensemble}
+\label{exp:e03}
+% ---------------------------------------------------------
+Exploring different architectures, we averaged the predicted probabilities of two different CNN families: \textbf{ConvNeXt-Base} ($384 \times 384$) and \textbf{EfficientNetV2-S} ($256 \times 256$), weighted 55/45. The ensemble raises the OOF F1 from 0.834 and 0.832 for the single models to 0.842; calibrating class thresholds on held-out validation predictions brings it to 0.8454, and it reaches 0.8584 on the Public Leaderboard. \medskip
+
+\begin{results}
+    ConvNeXt-Base + EfficientNetV2-S Ensemble & 0.8454 & 0.8584 \\
+\end{results}
+
+% ---------------------------------------------------------
+\subsection{E04: Self-Distillation}
+\label{exp:e04}
+% ---------------------------------------------------------
+
+We tested whether the test set, almost four times
+larger than the training set, could serve as extra training data. E01 acts as teacher in a teacher-student~\cite{hinton2015distilling} pseudo-labeling setup (\autoref{fig:pipeline}): its test predictions become soft labels for the 13,372 test images on which
+it is confident ($\max(p) \geq 0.55$), sharpened with temperature $T = 0.70$
+so that they are not too flat. A fresh
+ConvNeXt-Base student, with the same architecture as the teacher
+(hence \emph{self-distillation}), is trained on mixed mini-batches (20 training images +
+12 test images).
+The student reaches 0.8692 on Public LB
+(0.8617 for E01); a 30/70 blend of E01 and the student gives the same
+public score.\medskip
+\begin{results}
+    ConvNeXt-Base Self-Distilled & 0.866 $\pm$ 0.013 & 0.8692 \\
+    E01 + ConvNeXt-Base Self-Distilled (30-70) & 0.864 $\pm$ 0.013 & 0.8692 \\
+\end{results}
+
+\begin{center}
+    \captionsetup{position=top, skip=2pt}
+    \captionof{figure}{Self-distillation pipeline.}
+    \label{fig:pipeline}
+    \includegraphics[width=0.92\linewidth]{self_distillation_pipeline.pdf}
+\end{center}
+
+\newpage
+% ---------------------------------------------------------
+\subsection{E05: ConvNeXt-Large Ensemble}
+\label{exp:e05}
+% ---------------------------------------------------------
+We finally adopted ConvNeXt-Large (196M parameters), the best trade-off between accuracy and training time (\autoref{fig:model_selection}), and kept the model purely supervised, without test images in training.
+
+\begin{center}
+    \captionsetup{position=top, skip=2pt}
+    \captionof{figure}{Backbone selection: validation F1, training time and F1 gained per extra time.}
+    \label{fig:model_selection}
+    \includegraphics[width=\linewidth]{model_selection_readable.pdf}
+\end{center}
+
+Our first ConvNeXt-Large run (trained for 30 epochs) still peaked at its last
+epoch, so we extended training to 50 epochs. With 196M parameters, 50 epochs and
+fewer than 4,000 images, overfitting is the main risk, so we used a stronger
+regularization (Mixup and
+CutMix raised to 35\% each, label smoothing to 0.08, dropout and drop path to
+25\%).
+Despite this, validation loss starts rising after about epoch 20 while F1
+stays flat or drops (\autoref{fig:curves}), a sign of overfitting: keeping the
+checkpoint with the best validation F1 instead of the last one recovers 0.010
+on average over the five folds and mitigates the risk of overfitting without
+early stopping.
+
+\begin{figure}[!ht]
+    \centering
+    \captionsetup{position=top, skip=2pt}
+    \caption{Validation loss and weighted F1 per epoch; dots mark the epoch
+    with the best F1.}
+    \label{fig:curves}
+    \includegraphics[width=\textwidth]{validation_curves_large.pdf}
+\end{figure}
+
+The submission is a weighted average of two components: A, the mean of five
+fold models trained for 50 epochs (60\%), and B, a single model trained for
+30 epochs on the split of fold 1 (40\%). On fold 1, the only fold unseen by
+both components, the ensemble raises the F1 of the corresponding A model from
+0.856 to 0.865. The 60/40 weight was fixed a priori: weights between 50/50 and 70/30 change at most 5 of the 799 predictions, so the choice is not critical.
+Test-time augmentation with ten rotations brought no real gain for this model: it lowered A from 0.8682 to 0.8663 OOF and raised B by only 0.001 on fold 1, while choosing
+it per fold left the public score virtually unchanged (0.8715 vs 0.8716).\medskip
+
+\begin{results}
+    A: ConvNeXt-Large, 5 folds $\times$ 50 epochs   & 0.856$^\dagger$ & 0.8677 \\
+    B: ConvNeXt-Large, single fold, 30 epochs       & 0.869$^\dagger$ & 0.8647 \\
+    Ensemble 60/40 (A + B)                          & 0.865$^\dagger$ & \textbf{0.8716}
+\end{results}
+\vspace{-4pt}
+{\footnotesize $^\dagger$One fold only (799 images), where A is a single model;
+on the test set A averages five models.}
+\medskip
+
+With only one exception, experiments that scored higher offline also scored higher on the public leaderboard, so our cross-validation was a reliable guide. Class 0 remains the main limitation: only 45\% of its images are recognized and 19\% go to class 7 (\autoref{fig:confusion}); per-class threshold calibration, as in E03, could target it. Training the final model with several random seeds, which our GPU budget did not allow, would measure the variance and allow ensembling the runs.
+
+\mainbodyend % Marks the end of the page-limited main body. Do not remove.
+\newpage
+
+% =========================================================
+\bibliographystyle{abbrv}
+\bibliography{references}
+
+% =========================================================
+% APPENDIX (not counted in the page limit)
+% =========================================================
+\appendix
+
+\section{Use of AI and External Tools}
+AI tools allowed us to refactor the code and optimize memory management for cloud GPU environments, to improve the readability of the notebooks, and to write boilerplate code faster.
+
+\section{Additional Material}
+
+\begin{figure}[!ht]
+    \centering
+    \captionsetup{position=top, skip=2pt}
+    \caption{Confusion matrix of A, out-of-fold on all 3,996 images, normalized
+    by true class: class 0 is recognized in 45\% of cases, 19\% go to class 7.}
+    \label{fig:confusion}
+    \includegraphics[width=0.6\linewidth]{matrice_confusione_A_normalizzata.png}
+\end{figure}
+
+\end{document}

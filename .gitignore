@@ -1,0 +1,25 @@
+# data and large artifacts
+data/
+*.npy
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.zip
+submission*.csv
+
+# Python and Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.synctex.gz
+*.fdb_latexmk
+*.fls
